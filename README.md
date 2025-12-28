@@ -2,6 +2,9 @@
 
 A decentralized P2P solar energy trading platform validated by **Cortensor Inference Receipts**. This project demonstrates how edge-node solar forecasts can be cryptographically verified using a decentralized validator network to ensure grid integrity and fair trading.
 
+## 📺 Demo Video
+Watch the Cortensor Solar Trading Agent in action: [https://youtu.be/Y3SWlEv2iyA](https://youtu.be/Y3SWlEv2iyA)
+
 ---
 
 ## Quickstart

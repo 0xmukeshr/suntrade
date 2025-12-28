@@ -40,8 +40,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+import os
+
 # Inference Receipts Service URL
-RECEIPTS_URL = "http://localhost:3000"
+RECEIPTS_URL = os.getenv("RECEIPTS_URL", "http://localhost:3000")
 
 # In-memory state (reset on restart)
 current_households = [
