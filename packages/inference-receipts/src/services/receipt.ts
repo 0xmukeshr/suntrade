@@ -94,14 +94,5 @@ function computeLatencyMetrics(results: ValidatorResult[]): LatencyMetrics {
   };
 }
 
-/**
- * Generate mock IPFS CID (for demo)
- * In production: Use actual IPFS storage
- */
-export function generateMockIpfsCid(): string {
-  const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  const randomStr = Array.from({ length: 44 }, () => 
-    chars[Math.floor(Math.random() * chars.length)]
-  ).join('');
-  return `Qm${randomStr}`;
-}
+// Re-export IPFS functions from ipfs service
+export { storeReceiptOnIPFS } from './ipfs.js';

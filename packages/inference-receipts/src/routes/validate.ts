@@ -8,7 +8,7 @@ import { runRedundantInference } from '../services/cortensor.js';
 import { hashPrompt } from '../services/hash.js';
 import { computePoI } from '../services/poi.js';
 import { computePoUW } from '../services/pouw.js';
-import { buildReceipt, generateMockIpfsCid } from '../services/receipt.js';
+import { buildReceipt, storeReceiptOnIPFS } from '../services/receipt.js';
 import type { ValidateRequest, ValidateResponse } from '../types/receipt.js';
 
 const router = Router();
@@ -57,9 +57,14 @@ router.post('/', async (req: Request, res: Response) => {
       pouwResult,
     });
     
-    // Step 6: Store on IPFS (mock for demo)
-    receipt.ipfs_cid = generateMockIpfsCid();
-    console.log(`[Validate] Stored on IPFS: ${receipt.ipfs_cid}`);
+    // Step 6: Store on IPFS (REAL if credentials provided, else mock)
+    try {
+      receipt.ipfs_cid = await storeReceiptOnIPFS(receipt);
+      console.log(`[Validate] Stored on IPFS: ${receipt.ipfs_cid}`);
+    } catch (error) {
+      console.error('[Validate] IPFS storage failed:', error);
+      // Continue without IPFS CID if storage fails
+    }
     
     return res.json({
       success: true,
