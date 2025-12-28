@@ -1,0 +1,16 @@
+{
+  "name": "cortensor-solar-trading",
+  "version": "1.0.0",
+  "description": "Decentralized P2P Solar Trading with Cortensor Inference Receipts",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:receipts": "npm run dev -w packages/inference-receipts",
+    "dev:dashboard": "npm run dev -w packages/dashboard",
+    "build": "npm run build -w packages/inference-receipts && npm run build -w packages/dashboard"
+  },
+  "keywords": ["solar", "p2p", "trading", "cortensor", "inference", "receipts"],
+  "license": "MIT"
+}
