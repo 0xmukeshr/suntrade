@@ -48,6 +48,8 @@ router.post('/', async (req: Request, res: Response) => {
     console.log(`[Validate] PoUW trust score: ${pouwResult.pouw_score}`);
     
     // Step 5: Build receipt
+    const validationSource = results[0]?.validation_source || 'edge';
+    
     const receipt = buildReceipt({
       promptHash,
       taskType: body.task_type,
@@ -55,6 +57,7 @@ router.post('/', async (req: Request, res: Response) => {
       results,
       poiResult,
       pouwResult,
+      validationSource,
     });
     
     // Step 6: Store on IPFS (REAL if credentials provided, else mock)

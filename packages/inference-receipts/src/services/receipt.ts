@@ -25,6 +25,7 @@ export interface ReceiptInput {
   results: ValidatorResult[];
   poiResult: PoIResult;
   pouwResult: PoUWResult;
+  validationSource: 'sdk' | 'edge';
 }
 
 /**
@@ -41,6 +42,7 @@ export function buildReceipt(input: ReceiptInput): InferenceReceipt {
     what: {
       prompt_hash: input.promptHash,
       task_type: input.taskType,
+      validation_source: input.validationSource,
       prompt_preview: input.promptPreview.slice(0, 50) + '...',
     },
     

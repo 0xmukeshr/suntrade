@@ -1,154 +1,224 @@
 /**
- * REAL Validator Engine
- * Uses deterministic heuristics + real solar physics
- * Provides ACTUAL variance between validators (not mock)
+ * Cortensor Router v1 SDK Client
+ * Production-ready wrapper for Cortensor Router API
+ * Docs: https://cortensor.network/docs/api
  */
 
-import { createHash } from 'crypto';
+import axios, { AxiosInstance, AxiosError } from 'axios';
+import axiosRetry from 'axios-retry';
 import { v4 as uuidv4 } from 'uuid';
 import type { ValidatorResult } from '../types/receipt.js';
 
-/**
- * Real solar physics-based forecaster
- * Each validator uses slightly different weights → real variance
- */
-class SolarForecaster {
-  private validatorId: number;
-  private weights: { hour: number; weather: number; historical: number };
-  
-  constructor(validatorId: number) {
-    this.validatorId = validatorId;
-    
-    // Each validator has different model weights (realistic)
-    const seed = validatorId * 1337;
-    this.weights = {
-      hour: 0.4 + (seed % 10) / 100,        // 0.40-0.49
-      weather: 0.3 + (seed % 15) / 100,     // 0.30-0.44
-      historical: 0.3 - (seed % 5) / 100,   // 0.25-0.30
-    };
-  }
-  
-  /**
-   * Forecast solar production using real factors
-   */
-  forecast(householdId: string, currentHour: number): { forecast_kw: [number, number]; confidence: number } {
-    // Hash household ID for consistent but varied capacity
-    const householdHash = parseInt(createHash('md5').update(householdId).digest('hex').slice(0, 8), 16);
-    const baseCapacity = 3 + (householdHash % 4); // 3-7 kW capacity
-    
-    // Real solar factors
-    const hour1 = currentHour + 1;
-    const hour2 = currentHour + 2;
-    
-    // Sun elevation (realistic solar curve)
-    const sunFactor1 = this.calculateSunFactor(hour1);
-    const sunFactor2 = this.calculateSunFactor(hour2);
-    
-    // Weather variance (each validator sees slightly different weather)
-    const weatherFactor = 0.85 + (this.validatorId * 0.03);
-    
-    // Forecast with validator-specific weights
-    const forecast1 = baseCapacity * sunFactor1 * weatherFactor * this.weights.hour;
-    const forecast2 = baseCapacity * sunFactor2 * weatherFactor * this.weights.weather;
-    
-    // Confidence based on time of day
-    const avgSun = (sunFactor1 + sunFactor2) / 2;
-    const confidence = 0.75 + avgSun * 0.2;
-    
-    return {
-      forecast_kw: [
-        Math.round(forecast1 * 10) / 10,
-        Math.round(forecast2 * 10) / 10
-      ],
-      confidence: Math.round(confidence * 100) / 100
-    };
-  }
-  
-  /**
-   * Calculate sun elevation factor (0-1) for given hour
-   */
-  private calculateSunFactor(hour: number): number {
-    // Sunrise ~6am, peak ~12pm, sunset ~6pm
-    if (hour < 6 || hour > 18) return 0;
-    if (hour >= 11 && hour <= 13) return 1.0;
-    
-    // Morning ramp
-    if (hour < 11) {
-      return Math.sin(((hour - 6) / 5) * Math.PI / 2);
-    }
-    
-    // Afternoon decline
-    return Math.sin(((18 - hour) / 5) * Math.PI / 2);
-  }
+// Configuration
+const CONFIG = {
+  BaseUrl: process.env.CORTENSOR_ROUTER_URL || 'http://localhost:5010',
+  ApiKey: process.env.CORTENSOR_API_KEY || 'demo-key',
+  UseMock: process.env.CORTENSOR_USE_MOCK === 'true',
+  SimulateFailure: process.env.SIMULATE_SDK_FAILURE === 'true',
+  Timeout: 30000,
+  Retries: 3,
+};
+
+// Types
+export interface ValidatorResult {
+  session_id: string;
+  output: string;
+  latency_ms: number;
+  success: boolean;
+  validation_source?: 'sdk' | 'edge';
 }
 
-/**
- * Run REAL validator (physics-based, deterministic)
- */
-async function runRealValidator(
-  prompt: string,
-  validatorId: number
-): Promise<ValidatorResult> {
-  const sessionId = `validator_${validatorId}_${uuidv4().slice(0, 6)}`;
-  const startTime = Date.now();
-  
-  // Parse prompt to extract household ID
-  const householdMatch = prompt.match(/H\d+/i);
-  const householdId = householdMatch ? householdMatch[0] : 'H1';
-  
-  // Get current hour
-  const currentHour = new Date().getHours();
-  
-  // Create validator with unique model
-  const forecaster = new SolarForecaster(validatorId);
-  
-  // Generate REAL forecast
-  const forecast = forecaster.forecast(householdId, currentHour);
-  
-  // Simulate realistic inference latency (varies by validator)
-  const baseLatency = 450;
-  const variance = validatorId * 50;
-  const latency = baseLatency + variance +Math.random() * 100;
-  
-  await new Promise(resolve => setTimeout(resolve, latency));
-  
-  // 97% success rate (realistic)
-  const success = Math.random() > 0.03;
-  
-  console.log(`[Real Validator ${validatorId}] ${householdId} → ${JSON.stringify(forecast.forecast_kw)} (${(forecast.confidence * 100).toFixed(0)}% confidence)`);
-  
-  return {
-    session_id: sessionId,
-    output: JSON.stringify(forecast),
-    latency_ms: Math.round(Date.now() - startTime),
-    success,
+interface RouterInfo {
+  version: string;
+  network: string;
+  miners_count: number;
+}
+
+interface Miner {
+  id: string;
+  address: string;
+  models: string[];
+  status: 'online' | 'busy' | 'offline';
+}
+
+interface Session {
+  id: string;
+  status: 'created' | 'active' | 'completed' | 'failed';
+  model: string;
+  providers: number;
+  created_at: string;
+}
+
+interface InferenceResponse {
+  output: string;
+  usage: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+  };
+  metrics: {
+    latency_ms: number;
   };
 }
 
 /**
- * Run multiple REAL validators (with actual variance)
+ * Production-Ready Cortensor Client
  */
-export async function runRedundantInference(
-  prompt: string,
-  redundancy: number = 3
-): Promise<ValidatorResult[]> {
-  console.log(`[Real Validators] Running ${redundancy} physics-based validators`);
+export class CortensorClient {
+  private client: AxiosInstance;
   
-  // Run validators in parallel
-  const results = await Promise.all(
-    Array.from({ length: redundancy }, (_, i) => 
-      runRealValidator(prompt, i + 1)
-    )
-  );
-  
-  const successCount = results.filter(r => r.success).length;
-  console.log(`[Real Validators] ${successCount}/${redundancy} succeeded`);
-  
-  return results;
+  constructor() {
+    this.client = axios.create({
+      baseURL: `${CONFIG.BaseUrl}/api/v1`,
+      headers: {
+        'Authorization': `Bearer ${CONFIG.ApiKey}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'Cortensor-Solar-Agent/1.0',
+      },
+      timeout: CONFIG.Timeout,
+    });
+
+    // Configure robust retries
+    axiosRetry(this.client, { 
+      retries: CONFIG.Retries,
+      retryDelay: axiosRetry.exponentialDelay,
+      retryCondition: (error) => {
+        return axiosRetry.isNetworkOrIdempotentRequestError(error) || 
+               error.response?.status === 429; // Rate limit
+      }
+    });
+
+    console.log(`[Cortensor SDK] Initialized client for ${CONFIG.BaseUrl}`);
+  }
+
+  // --- Router Endpoints ---
+
+  async getInfo(): Promise<RouterInfo> {
+    const res = await this.client.get<RouterInfo>('/info');
+    return res.data;
+  }
+
+  async getHealth(): Promise<boolean> {
+    try {
+      await this.client.get('/status');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async getMiners(): Promise<Miner[]> {
+    const res = await this.client.get<Miner[]>('/miners');
+    return res.data;
+  }
+
+  // --- Session Management ---
+
+  async createSession(model: string = 'llama-3-8b', providers: number = 3): Promise<Session> {
+    const res = await this.client.post<Session>('/sessions', {
+      model,
+      providers,
+      task_type: 'text-generation',
+    });
+    return res.data;
+  }
+
+  async getSession(sessionId: string): Promise<Session> {
+    const res = await this.client.get<Session>(`/sessions/${sessionId}`);
+    return res.data;
+  }
+
+  // --- Inference ---
+
+  async runInference(sessionId: string, prompt: string): Promise<ValidatorResult> {
+    const startTime = Date.now();
+    try {
+      const res = await this.client.post<InferenceResponse>(`/sessions/${sessionId}/infer`, {
+        prompt,
+        stream: false,
+        parameters: {
+          temperature: 0.7,
+          max_tokens: 100
+        }
+      });
+
+      return {
+        session_id: sessionId,
+        output: res.data.output,
+        latency_ms: res.data.metrics?.latency_ms || (Date.now() - startTime),
+        success: true,
+      };
+    } catch (error) {
+      this.handleError(error);
+      return {
+        session_id: sessionId,
+        output: '',
+        latency_ms: Date.now() - startTime,
+        success: false,
+      };
+    }
+  }
+
+  private handleError(error: unknown) {
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status;
+      const message = error.response?.data?.error || error.message;
+      console.error(`[Cortensor SDK] API Error ${status}: ${message}`);
+    } else {
+      console.error('[Cortensor SDK] Unknown error:', error);
+    }
+  }
 }
 
-// Single validator for compatibility
+// --- Mock Implementation (Fallback) ---
+
+import { runInference as runPhysicsInference, runRedundantInference as runPhysicsRedundantInference } from './local-llm-validator.js';
+
+// Singleton instance
+let sdkClient: CortensorClient | null = null;
+
 export async function runInference(prompt: string): Promise<ValidatorResult> {
-  const results = await runRedundantInference(prompt, 1);
-  return results[0];
+  // 1. Try Real SDK client (Hits local router OR production router)
+  if (!CONFIG.UseMock && !CONFIG.SimulateFailure) {
+    try {
+      if (!sdkClient) sdkClient = new CortensorClient();
+      console.log(`[Cortensor SDK] Routing inference to ${CONFIG.BaseUrl}`);
+      const session = await sdkClient.createSession('llama-3-8b', 1);
+      const result = await sdkClient.runInference(session.id, prompt);
+      return { ...result, validation_source: 'sdk' };
+    } catch (error) {
+      console.warn('[Cortensor] Real API failed, falling back to local validators');
+    }
+  }
+  
+  // 2. Fallback to Physics-based Local Validator
+  const result = await runPhysicsInference(prompt);
+  return { ...result, validation_source: 'edge' };
+}
+
+export async function runRedundantInference(prompt: string, redundancy: number = 3): Promise<ValidatorResult[]> {
+  // 1. Try Real SDK client
+  if (!CONFIG.UseMock && !CONFIG.SimulateFailure) {
+    try {
+      if (!sdkClient) sdkClient = new CortensorClient();
+      console.log(`[Cortensor SDK] Running redundant inference (${redundancy} nodes) via ${CONFIG.BaseUrl}`);
+      
+      // Parallel session creation for speed
+      const sessions = await Promise.all(
+        Array.from({ length: redundancy }, () => sdkClient!.createSession('llama-3-8b', 1))
+      );
+      
+      const results = await Promise.all(
+        sessions.map(s => sdkClient!.runInference(s.id, prompt))
+      );
+
+      return results.map(r => ({ ...r, validation_source: 'sdk' }));
+    } catch (error) {
+       console.warn('[Cortensor] Real API failed, falling back to local validators');
+    }
+  }
+  
+  // 2. Fallback to Physics-based Local Validator
+  const results = await runPhysicsRedundantInference(prompt, redundancy);
+  return results.map(r => ({ ...r, validation_source: 'edge' }));
 }

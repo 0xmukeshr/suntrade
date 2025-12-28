@@ -25,9 +25,3 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
-
-# Documentation & Prompts (excluded from version control)
-*.md
-LICENSE
-PRODUCT_DOCUMENT.md
-solar-receipts-product-document.md

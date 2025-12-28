@@ -7,6 +7,82 @@ For production: Replace with trained LSTM model
 import math
 import random
 from typing import Dict, List, Tuple
+import numpy as np
+from datetime import datetime
+
+# Try importing the LSTM model
+try:
+    from .solar_lstm import create_model, predict_solar_output
+    LSTM_MODEL = create_model()
+    print("[Forecaster] LSTM Model loaded successfully")
+except ImportError:
+    print("[Forecaster] LSTM Model not found or torch missing. Using heuristics.")
+    LSTM_MODEL = None
+except Exception as e:
+    print(f"[Forecaster] Error loading LSTM: {e}. Using heuristics.")
+    LSTM_MODEL = None
+
+class SolarForecaster:
+    def __init__(self):
+        self.accuracy_history = []
+
+    def forecast(self, household_id: str, timestamp: datetime) -> float:
+        """
+        Generate a forecast for solar production.
+        Now supports LSTM-based inference!
+        """
+        hour = timestamp.hour
+        month = timestamp.month
+        
+        # LSTM Integration
+        if LSTM_MODEL:
+            try:
+                # Prepare features for LSTM: [temp, humidity, clouds, sin_hour, cos_hour]
+                # These would come from real weather API in prod, simulated here
+                temp = 20 + 5 * math.sin((hour - 6) * math.pi / 12)
+                humidity = 0.6
+                clouds = 0.2
+                sin_hour = math.sin(2 * math.pi * hour / 24)
+                cos_hour = math.cos(2 * math.pi * hour / 24)
+                
+                prediction = predict_solar_output(LSTM_MODEL, [temp, humidity, clouds, sin_hour, cos_hour])
+                
+                # Scale output to household capacity (simulated)
+                capacity = 5.0 # Average 5kW system
+                # LSTM output is normalized 0-1 (assumed), scale to capacity
+                # Also ensure non-negative and apply night mask
+                prediction = max(0, prediction * capacity)
+                
+                if hour < 6 or hour > 19:
+                    prediction = 0
+                    
+                # Add some random variance for realism
+                prediction *= random.uniform(0.9, 1.1)
+                
+                return round(prediction, 2)
+                
+            except Exception as e:
+                print(f"[Forecaster] LSTM inference failed: {e}. Fallback to heuristic.")
+        
+        # Heuristic Fallback (Original Logic)
+        # Simple heuristic model properties
+        # For now, this forecast method uses a simplified heuristic
+        # The more complex forecast_next_2hours still exists for its specific purpose.
+        
+        # This is a simplified heuristic for a single point forecast
+        # It doesn't use solar_capacity_kw directly from household_id here,
+        # assuming a default capacity for the LSTM fallback.
+        # In a real scenario, household_id would map to specific capacity.
+        
+        # Use a default capacity for the heuristic fallback if LSTM fails
+        default_capacity = 5.0 
+        weather_factor = 0.9 # Default weather factor for this heuristic
+        
+        pred = default_capacity * get_solar_curve(hour) * weather_factor
+        pred *= random.uniform(0.9, 1.1) # Add noise
+        
+        return round(pred, 2)
+
 
 def get_solar_curve(hour: int) -> float:
     """Bell curve for solar production (6 AM - 6 PM)"""

@@ -43,6 +43,7 @@ export interface InferenceReceipt {
   what: {
     prompt_hash: string;
     task_type: string;
+    validation_source: 'sdk' | 'edge';
     prompt_preview?: string;
   };
   
